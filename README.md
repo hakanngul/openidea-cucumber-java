@@ -1,148 +1,161 @@
 # Cucumber Java
 
-OpenIDEA için Java test otomasyonu eklentisi: `.feature` dosyalarında adım tamamlama, hover dokümantasyonu, Scenario Outline / veri tablosu denetimleri, Java adım tanımı üretme, biçimlendirme, proje adım indeksi ve Maven/Gradle üzerinden senaryo çalıştırma. MIT; bkz. `LICENSE`.
+Cucumber/Gherkin support for [OpenIDEA](https://github.com/l0ng-ai/openidea) Java test automation projects. It completes and documents steps, checks Scenario Outlines and data tables, generates Java step definitions, formats feature files, and runs features and scenarios through Maven or Gradle.
 
-- **Kimlik:** `hakanngul.cucumber-java`
-- **Plugin API:** `^1.24` (OpenIDEA **v0.1.61+**)
-- **Kategoriler:** `frameworks`, `tools`
-- **Depo:** <https://github.com/hakanngul/openidea-cucumber-java> *(yayınlanınca)*
+![The Cucumber panel showing a feature tree with run and open actions](docs/panel.png)
 
-## Gereksinimler
+## Features
 
-- OpenIDEA v0.1.61 veya üstü (plugin API 1.24).
-- Çalıştırma özellikleri için proje kökünde Maven (`pom.xml`) veya Gradle (`build.gradle` / `build.gradle.kts`) ve `PATH`'te `mvn` / `gradle`.
-- Adım tanımı üretme için projede Cucumber-JVM (`io.cucumber.java.en.*`) veya boş bir test klasörü yeterli; ek araç gerekmez.
-- Ağ hesabı/token gerekmez; eklenti hiçbir ağ isteği yapmaz.
+### Editing `.feature` files
 
-## Hızlı başlangıç
+- **Step completion** for `Given`, `When`, `Then`, `And`, `But` and `*`, using the Cucumber Expressions and regular expressions declared in your Java or Kotlin step classes. Parameters such as `{string}`, `{int}` and `{float}` become tab stops.
+- **Hover documentation** for each step: the matching annotation, the pattern, the definition's file and line, the method name, and the captured argument values. Ambiguous steps are called out.
+- **Formatting** (Reformat Code and format on save): two-space indentation, aligned tables, single blank lines between blocks, aligned doc strings. English and Turkish Gherkin keywords are supported.
+- **Structure view** for features, rules, scenarios, Scenario Outlines, backgrounds and Examples tables. Placeholders such as `<param>` are highlighted together with their Examples column.
 
-1. Eklentiyi kurun (aşağıya bakın).
-2. Bir Java/Maven veya Gradle projesinde `.feature` dosyası açın.
-3. Bir adım satırında (`Given `, `When `, `Then `...) `Ctrl+Space` ile önerileri görün.
-4. Tanımsız adımda `Alt+Enter` → **Cucumber Java: Create step definition for '…'**.
-5. Sağdaki **Cucumber** panelinden senaryolara gidin; senaryo satırında çıkan çalıştır düğmesiyle çalıştırın.
+### Diagnostics
 
-### Kurulum (yerel manuel test)
+- **Ambiguous steps:** a step that matches more than one definition is reported with the locations of the competing definitions.
+- **Scenario Outlines:** missing Examples tables, `<param>` placeholders without a matching Examples column, unused Examples columns, and Examples rows whose cell count does not match the header.
+- **Placeholders in plain scenarios:** `<param>` used outside a Scenario Outline.
+- **Data tables:** rows whose cell count does not match the header.
 
-Geliştirme sırasında imzasız paket doğrudan kurulabilir; imzalı paketler yalnızca yayıncısı topluluk indeksinde (`market-index.json`) kayıtlıysa kabul edilir.
+Undefined steps are reported by OpenIDEA's built-in Cucumber support. This plugin adds the quick fixes that create the missing Java definitions.
 
-- **Paket dosyası:** **Settings › Plugins** › dişli menüsü › **Install Plugin from Package File…** → `dist/hakanngul.cucumber-java-0.1.0-unsigned.oiplugin`.
-- **Bağlı klasör (geliştirici döngüsü):** `openidea-plugin link .` → Settings › Plugins › onayla; her `openidea-plugin build` sonrası **Reload from Disk**.
-- **Marketplace:** yayınlandıktan sonra Settings › Plugins › Available içinden aranır.
+### Creating step definitions
 
-### İzinler
+- Press <kbd>Alt</kbd>+<kbd>Enter</kbd> on an undefined step and choose **Cucumber Java: Create step definition for '…'**, or **Create N undefined step definitions** when several steps are missing.
+- Step text is converted to a Cucumber Expression: quoted values become `{string}`, numbers become `{int}` or `{float}`.
+- The definition goes into the `*Steps.java` class that matches the feature name. If there is none, the class with the most definitions is used. If there are no step classes at all, `src/test/java/steps/StepDefinitions.java` is created.
+- The change is inserted before the closing brace of the class, missing `io.cucumber.java.en.*` imports are added, and the whole edit is one undoable action.
 
-| İzin | Tür | Ne için | Verilmezse |
-| --- | --- | --- | --- |
-| `project.read` | gerekli (düşük risk) | `.feature`/`.java`/`.kt` okuma, proje sembol araması, tanılama yayınlama, konuma gitme | Eklenti çalışmaz |
-| `process:mvn` | isteğe bağlı (yüksek risk) | Feature/senaryo için `mvn test` başlatma | Maven ile çalıştırma çalışmaz |
-| `process:gradle` | isteğe bağlı (yüksek risk) | Feature/senaryo için `gradle test` başlatma | Gradle ile çalıştırma çalışmaz |
+### Running tests
 
-`process:` izinlerini Settings › Plugins › *Cucumber Java* bölümünden sonradan açabilirsiniz. İzin verilmezse düzenleme, tamamlama, hover, tanılama, biçimlendirme ve panel çalışmaya devam eder.
+- **Feature:** a **Run Feature** code lens and a green gutter button on the `Feature:` line.
+- **Scenario:** a **Run Scenario** gutter button on each scenario line.
+- **Runner class:** a **Run Cucumber Tests** code lens and gutter button on Cucumber runner classes. Detected runners are JUnit 4 (`@RunWith(Cucumber.class)`), JUnit Platform (`@Suite` with `@IncludeEngines("cucumber")`), and TestNG (`AbstractTestNGCucumberTests` or `@CucumberOptions`).
+- Maven: `mvn test -Dcucumber.features=<relative-path>[:<line>] [-Dtest=<Runner>]`
+- Gradle: `gradle test [--tests <Runner>] -Dcucumber.features=<relative-path>[:<line>]`
 
-## Özellikler
+Runs are supported in Maven and Gradle projects, where the build file is at the project root. If no runner class is found, only `-Dcucumber.features` is passed, and the project's test task must filter on that property. For Gradle, the property has to reach the test JVM; add `systemProperties System.properties` to the `test` task if it does not.
 
-### Adım tamamlama ve dokümantasyon
+### Cucumber panel
 
-- `Given ` / `When ` / `Then ` / `And ` / `But ` / `* ` sonrasında projedeki Java/Kotlin `@Given`, `@When`, `@Then`, `@And`, `@But`, `@Step` tanımlarından canlı şablonlu öneriler (`<string>`, `<int>`, `<float>`, `<word>`, regex grupları için `${1:value}` sekme durakları).
-- Projede kullanılan adım metinleri ve `@tag` etiketleri de tamamlanır.
-- Adım üzerinde **hover**: eşleşen `@Annotation`, desen, dosya:satır, metot adı ve yakalanan argüman değerleri; birden fazla eşleşmede belirsiz adım notu.
+The **Cucumber** tool window on the right shows the project as a tree: feature, Background, scenarios and steps.
 
-### Denetimler (Problems paneli)
+- Click any step or scenario line to open it in the editor at that line.
+- ▶ on a feature runs the whole feature; ▶ on a scenario runs that scenario.
+- ↗ opens the feature or scenario in the editor.
+- ↻ reindexes the project and redraws the panel.
 
-- **Belirsiz adım:** birden fazla tanım eşleşirse hata ve ilgili tanım konumları.
-- **Scenario Outline:** Examples tablosu yok; Examples sütunu olmayan `<param>`; kullanılmayan Examples sütunu; Examples satır hücre sayısı uyuşmazlığı.
-- Normal senaryoda `<param>` kullanımı.
-- Adım veri tablolarında başlıkla uyuşmayan satır hücre sayısı.
-- Not: Tanımsız adımlar için uyarı OpenIDEA'nın yerleşik Cucumber desteğinden gelir; eklenti onun yerine hızlı düzeltmeleri ve Java üretimini sağlar.
+### Project index
 
-### Java adım tanımı üretme
+The plugin keeps an index of `.feature`, `.java` and `.kt` files and updates it as documents change or are saved. Run **Cucumber Java: Refresh Project Index** to rebuild it from scratch.
 
-- Alt+Enter → **Cucumber Java: Create step definition for '…'** veya birden fazla tanımsız adım varsa **Create N undefined step definitions**.
-- Adım metni Cucumber Expression'a çevrilir (`"metin"` → `{string}`, sayılar → `{int}`/`{float}`).
-- Feature adına uyan `*Steps.java` dosyası önceliklidir; yoksa en çok tanım içeren dosya seçilir; hiç yoksa `src/test/java/steps/StepDefinitions.java` oluşturulur.
-- Mevcut dosyaya metotlar son `}` öncesine eklenir, eksik `io.cucumber.java.en.*` import'ları konur; tüm değişiklik tek geri alınabilir işlemdir.
+## Requirements
 
-### Biçimlendirme ve yapı
+- OpenIDEA v0.1.61 or later (plugin API `^1.24`).
+- For running tests: a Maven (`pom.xml`) or Gradle (`build.gradle` / `build.gradle.kts`) project, with `mvn` or `gradle` on the `PATH`.
+- For step definitions: a project with Cucumber-JVM (`io.cucumber.java.en.*`). An empty test folder also works.
 
-- **Reformat Code** / kaydetmede biçimlendirme: 2 boşluk girinti, tablo sütun hizalama, tek boş satır, doc string hizası, İngilizce ve Türkçe Gherkin anahtar kelimeleri.
-- **Structure** görünümü: Feature, Rule, Scenario/Scenario Outline/Background, Examples.
-- Scenario Outline içinde aynı `<param>` ve Examples sütununun vurgulanması.
+The plugin requires no account or token, and it does not request network access.
 
-### Çalıştırma
+## Installation
 
-- TestNG runner örneği: `@CucumberOptions(...) public class RunCucumberTest extends AbstractTestNGCucumberTests {}`. `io.cucumber.testng.AbstractTestNGCucumberTests`, `io.cucumber.testng.CucumberOptions` veya tam nitelikli `@io.cucumber.testng.CucumberOptions` algılanır; TestNG demo projesi: `../saucedemo-cucumber-testng-demo`.
-- Feature satırında hem **Run Feature** code lens hem de yeşil **Run Feature** gutter düğmesi; her senaryo satırında **Run Scenario** gutter düğmesi.
-- Java/Kotlin Cucumber runner sınıflarında (JUnit 4 `@RunWith(Cucumber.class)`, JUnit Platform `@Suite`/`@IncludeEngines("cucumber")`, TestNG `AbstractTestNGCucumberTests` / `@CucumberOptions`) sınıf satırında **Run Cucumber Tests** code lens ve yeşil gutter düğmesi; tıklayınca Maven `-Dtest=<RunnerFQCN>` / Gradle `--tests <RunnerFQCN>` ile runner sınıfı çalıştırılır.
-- Maven: `mvn test -Dcucumber.features=<göreli-yol>[:satır] [-Dtest=<Runner>]`
-- Gradle: `gradle test [--tests <Runner>] -Dcucumber.features=<göreli-yol>[:satır]`
-- Runner algılama: JUnit 4 (`@RunWith(Cucumber.class)`), JUnit Platform (`@Suite` + `@IncludeEngines("cucumber")` / `io.cucumber.junit.platform.engine`) ve **TestNG** (`extends AbstractTestNGCucumberTests`, `@CucumberOptions` / `io.cucumber.testng.CucumberOptions`).
-- Gradle'da `-Dcucumber.features` sistem özelliğinin test JVM'ine aktarılması için projenin test görevinde `systemProperties System.properties` benzeri ayar gerekebilir.
-- Runner bulunamazsa yalnızca `-Dcucumber.features` eklenir; projenin varsayılan test görevi çalışır ve bu sistem özelliğine göre filtreleme yapması beklenir.
+### From the OpenIDEA marketplace
 
-### Cucumber paneli ve indeks
+Open **Settings › Plugins › Available**, search for **Cucumber Java**, and install it.
 
-- Sağdaki **Cucumber** tool window: feature → senaryo → adım ağacı, çift tıkla konuma git, **Refresh**.
-- **Cucumber Java: Refresh Project Index** komutu projedeki `.feature`, `.java`, `.kt` dosyalarını `search_text` ve `find_files` ile tarayıp önbelleği yeniden kurar.
-- Arka planda `documentIndexers` her belge değiştiğinde/kaydedildiğinde indeksi güncel tutar.
+### From a package file
 
-## Komutlar
+Download the `.oiplugin` file from the [Releases](https://github.com/hakanngul/openidea-cucumber-java/releases) page, then choose **Settings › Plugins › ⚙ › Install Plugin from Package File…**.
 
-Search Everywhere › Actions (`⇧⇧`) altında **Cucumber Java** kategorisinde:
+Packages signed by a publisher that is not in the community index are rejected by OpenIDEA. Unsigned packages built with `openidea-plugin pack` (see [Development](#development)) can be installed the same way for local testing.
 
-| Komut | Ne yapar | Kısayol |
-| --- | --- | --- |
-| Cucumber Java: Refresh Project Index | Proje indeksini yeniden tarar | — |
-| Cucumber Java: Open Cucumber Panel | Cucumber görünümünü öne getirir | — |
-| Cucumber Java: Run Scenario | Code lens / gutter düğmelerinin çağırdığı çalıştırma komutu (gizli) | — |
+### Development link
 
-## Sorun giderme
-
-| Sorun | Çözüm |
-| --- | --- |
-| `.oiplugin` kurulmuyor / "signed by an unknown publisher" | İmzalı paket yalnızca yayıncısı topluluk indeksinde kayıtlıysa kurulur. Yerel test için `*-unsigned.oiplugin` paketini **Install Plugin from Package File…** ile kurun veya `openidea-plugin link .` kullanın. |
-| Tamamlama/hover boş | Settings › Plugins › Cucumber Java etkin mi? `Refresh Project Index` komutunu çalıştırın; yeni açılan projede indeksin dolması için bir saniye bekleyin. |
-| Çalıştırma düğmesi izin hatası veriyor | Settings › Plugins › Cucumber Java › `process:mvn` veya `process:gradle` iznini açın; `mvn`/`gradle` komutunun PATH'te olduğundan emin olun. |
-| Gradle'da senaryo filtrelenmiyor | Test görevinde `systemProperties System.properties` ekleyin veya `gradle test` komutunu manuel çalıştırıp inceleyin. |
-| Eklenti "Failed" görünüyor | Detaylardaki hata mesajına bakın; `openidea-plugin build` ile yeniden derleyip `Reload from Disk` yapın. |
-| Log gerekli | Help › Show Log in Finder / Explorer; `hakanngul.cucumber-java` etiketli satırlara bakın. `RUST_LOG=info,ide_plugin=trace` ile daha ayrıntılı log alın. |
-
-## Sınırlar
-
-- Dil desteği İngilizce ve Türkçe Gherkin anahtar kelimeleriyle sınırlıdır.
-- Regex adım desenleri Rust `regex` motoruyla eşlenir; lookaround/geri referans gibi ileri regex özellikleri eşleşmez. Cucumber Expression'lar desteklenir.
-- Java analizi hafif tarama + önbellek tabanlıdır; JDT LS'e bağımlı değildir.
-- Çalıştırma yalnızca Maven/Gradle köklerinde desteklenir; özel CI/Allure entegrasyonları henüz yoktur.
-- TestNG runner'ları (`AbstractTestNGCucumberTests`) algılanır ve Maven/Gradle test filtrelerine eklenir; `testng.xml` suite dosyaları ayrıca okunmaz.
-
-## Geliştirme
+While developing, link the project folder instead of installing a package:
 
 ```sh
-cargo test                         # 33 test, MockHost dahil
-openidea-plugin build              # wasm32-wasip2 release + check
-openidea-plugin link .             # Settings › Plugins › Reload from Disk
-openidea-plugin check              # paketi IDE'nin kuracağı gibi doğrular
-
-# İmzasız manuel test paketi
-openidea-plugin pack . --out dist/hakanngul.cucumber-java-0.1.0-unsigned.oiplugin
-
-# Yayın paketi (imzalama anahtarı depo dışında tutulur)
-openidea-plugin pack . --key <key-file> --publisher hakanngul --out dist/hakanngul.cucumber-java-0.1.0.oiplugin
+openidea-plugin link .
 ```
 
-### Kod düzeni
+Then enable the plugin under **Settings › Plugins** and use **Reload from Disk** after each `openidea-plugin build`.
 
-| Dosya | İçerik |
+## Permissions
+
+| Permission | Required | Used for | Without it |
+| --- | --- | --- | --- |
+| `project.read` | Yes (low risk) | Reading `.feature`, `.java` and `.kt` files, searching project symbols, publishing diagnostics, navigating to locations | The plugin does not work |
+| `process:mvn` | Optional (high risk) | Starting `mvn test` for features and scenarios | Maven runs are unavailable |
+| `process:gradle` | Optional (high risk) | Starting `gradle test` for features and scenarios | Gradle runs are unavailable |
+
+You can grant or revoke the `process:` permissions later under **Settings › Plugins › Cucumber Java**. Without them, editing, completion, hover, diagnostics, formatting and the panel keep working.
+
+## Commands
+
+Available from **Search Everywhere › Actions** (<kbd>⇧</kbd><kbd>⇧</kbd>) in the **Cucumber Java** category:
+
+| Command | Description |
 | --- | --- |
-| `src/lib.rs` | `Plugin`, sağlayıcılar, tanılamalar, dosya eylemleri, görünüm, çalıştırma, testler |
-| `src/gherkin.rs` | İngilizce/Türkçe Gherkin ayrıştırıcı |
-| `src/cucumber_expr.rs` | Cucumber Expression / regex eşleme, snippet üretimi |
-| `src/java_steps.rs` | Java/Kotlin anotasyon tarayıcı, runner algılama, Java sınıfına düzenleme |
-| `src/format.rs` | Gherkin biçimlendirici |
-| `src/cache.rs` | Proje önbelleği ve yol yardımcıları |
+| Cucumber Java: Refresh Project Index | Rescans the project and rebuilds the index |
+| Cucumber Java: Open Cucumber Panel | Brings the Cucumber tool window to the front |
 
-### GitHub / yayın
+**Run Scenario** is used by the code lenses and gutter buttons and is not shown in the command palette.
 
-- `.github/workflows/ci.yml`: `cargo test` + `openidea-plugin build`.
-- `.github/workflows/release.yml`: `v*` etiketinde `OIPLUGIN_KEY` sırrıyla paketleme, GitHub Release'e yükleme ve kayıt bilgisini yazdırma.
-- Topluluk indeksine ekleme: `l0ng-ai/openidea-plugins` deposuna `publishers/hakanngul.toml` (public key, `owners = ["hakanngul"]`) ve `plugins/hakanngul.cucumber-java.toml` (release paket URL'si + SHA-256) ile PR. İmzalı paketin kurulabilmesi için yayıncı anahtarının indekste kayıtlı olması gerekir; anahtar dosyası asla depoya eklenmez.
+## Troubleshooting
+
+| Problem | Solution |
+| --- | --- |
+| Package is rejected as "signed by an unknown publisher" | Install the marketplace version, or use the unsigned package for local testing (see [Installation](#installation)). |
+| Completion or hover is empty | Check that the plugin is enabled under **Settings › Plugins**, run **Refresh Project Index**, and wait a moment for indexing in a newly opened project. |
+| Running a test reports a permission error | Enable `process:mvn` or `process:gradle` under **Settings › Plugins › Cucumber Java**, and make sure `mvn` or `gradle` is on the `PATH`. |
+| Gradle does not filter scenarios | Add `systemProperties System.properties` to the `test` task, or run `gradle test` manually to check the configuration. |
+| Plugin shows as failed | Read the error in the plugin details, rebuild with `openidea-plugin build`, and choose **Reload from Disk**. |
+| Need logs | Open **Help › Show Log in Finder / Explorer**, and look for lines tagged `hakanngul.cucumber-java`. Set `RUST_LOG=info,ide_plugin=trace` for more detail. |
+
+## Limitations
+
+- Gherkin support covers English and Turkish keywords.
+- Regex step patterns are matched with Rust's `regex` engine, so lookaround and backreferences do not match. Cucumber Expressions are fully supported.
+- Java and Kotlin analysis is a lightweight scan with a cache. It does not depend on JDT LS.
+- Test runs are supported only in Maven and Gradle projects. Custom CI and Allure integrations are not available yet.
+- TestNG runners (`AbstractTestNGCucumberTests`) are detected and added to the Maven or Gradle test filters. TestNG suite files (`testng.xml`) are not read.
+
+## Development
+
+```sh
+cargo test                       # unit tests, including MockHost-based tests
+openidea-plugin build            # wasm32-wasip2 release build and checks
+openidea-plugin link .           # link the folder into OpenIDEA for development
+openidea-plugin check            # validate the package the way OpenIDEA will install it
+
+# Unsigned package for local testing
+openidea-plugin pack . --out dist/hakanngul.cucumber-java-<version>-unsigned.oiplugin
+
+# Release package (keep the signing key outside the repository)
+openidea-plugin pack . --key <key-file> --publisher hakanngul --out dist/hakanngul.cucumber-java-<version>.oiplugin
+```
+
+### Project layout
+
+| Path | Contents |
+| --- | --- |
+| `src/lib.rs` | `Plugin` implementation, providers, diagnostics, file actions, views, run commands, tests |
+| `src/gherkin.rs` | English and Turkish Gherkin parser |
+| `src/cucumber_expr.rs` | Cucumber Expression and regex matching, snippet generation |
+| `src/java_steps.rs` | Java and Kotlin annotation scanner, runner detection, editing of Java classes |
+| `src/format.rs` | Gherkin formatter |
+| `src/panel.rs` | Data model and messages for the Cucumber panel |
+| `src/cache.rs` | Project cache and path helpers |
+| `web/` | Panel page (HTML, CSS and JavaScript) |
+
+### Continuous integration and releases
+
+- `.github/workflows/ci.yml` runs `cargo test` and `openidea-plugin build` on every pull request and on pushes to `main`.
+- `.github/workflows/release.yml` runs when a `v*` tag is pushed. It checks that the tag matches `version` in `plugin.toml`, builds and signs the package with the `OIPLUGIN_KEY` secret, creates the GitHub release, and prints the index entry.
+- The community index is maintained in [`l0ng-ai/openidea-plugins`](https://github.com/l0ng-ai/openidea-plugins). Each release is added there with its package URL and SHA-256 hash. The publisher's public key is listed in the index. The private key is never committed to this repository.
+
+## License
+
+Released under the [MIT License](LICENSE).
