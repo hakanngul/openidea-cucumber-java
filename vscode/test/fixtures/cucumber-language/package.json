@@ -1,0 +1,7 @@
+{
+  "name": "cucumber-language-fixture",
+  "publisher": "test",
+  "version": "0.0.1",
+  "engines": { "vscode": "^1.90.0" },
+  "contributes": { "languages": [{ "id": "cucumber" }] }
+}

@@ -1,0 +1,15 @@
+# Minimal stand-in for the OpenIDEA plugin SDK types used by the shared
+# Java and Gherkin modules (positions, ranges and text edits). It lets the
+# engine compile the repository's src/ modules unchanged.
+[package]
+name = "openidea-plugin-shim"
+version = "0.1.1"
+edition = "2024"
+publish = false
+
+[lib]
+name = "openidea_plugin"
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }

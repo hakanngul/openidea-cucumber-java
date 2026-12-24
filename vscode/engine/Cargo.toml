@@ -1,0 +1,26 @@
+# The Node-side engine: the repository's parsing, matching, formatting and Java
+# scanning modules, compiled to wasm32-unknown-unknown and called from the
+# VS Code extension. Its own [workspace] keeps it out of the plugin's workspace.
+[package]
+name = "cucumber-java-engine"
+version = "0.1.1"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+openidea_plugin = { package = "openidea-plugin-shim", path = "shim" }
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true
+codegen-units = 1
+panic = "abort"
