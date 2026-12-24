@@ -1,0 +1,13 @@
+# Everything not listed here is left out of the .vsix. The package keeps only the
+# bundled extension, the engine, the grammar, the icons and the documentation.
+**
+!package.json
+!README.md
+!CHANGELOG.md
+!LICENSE
+!dist/extension.js
+!dist/engine.wasm
+!language-configuration.json
+!syntaxes/gherkin.tmLanguage.json
+!media/icon.png
+!media/cucumber-activity.svg

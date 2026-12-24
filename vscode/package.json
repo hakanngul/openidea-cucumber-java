@@ -1,0 +1,215 @@
+{
+  "name": "cucumber-java",
+  "displayName": "Cucumber Java",
+  "description": "Cucumber/Gherkin support for Java test automation: step completion with snippets, hover documentation, Scenario Outline and data-table checks, Java step-definition generation, formatting, a Cucumber view, and running features and scenarios through Maven or Gradle.",
+  "version": "0.1.1",
+  "publisher": "hakanngul",
+  "license": "MIT",
+  "author": {
+    "name": "Hakan Gül"
+  },
+  "homepage": "https://github.com/hakanngul/openidea-cucumber-java",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hakanngul/openidea-cucumber-java.git",
+    "directory": "vscode"
+  },
+  "bugs": {
+    "url": "https://github.com/hakanngul/openidea-cucumber-java/issues"
+  },
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#1e1e1e",
+    "theme": "dark"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Testing",
+    "Formatters"
+  ],
+  "keywords": [
+    "cucumber",
+    "gherkin",
+    "bdd",
+    "feature",
+    "step definitions",
+    "java",
+    "maven",
+    "gradle",
+    "testing"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Cucumber Java reads feature and Java files and provides editor features in any workspace. Running Maven or Gradle needs a trusted workspace."
+    },
+    "virtualWorkspaces": false
+  },
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onLanguage:gherkin",
+    "workspaceContains:**/*.feature",
+    "onView:cucumberJava.steps",
+    "onCommand:cucumberJava.refresh",
+    "onCommand:cucumberJava.reveal"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "gherkin",
+        "aliases": [
+          "Gherkin",
+          "Cucumber"
+        ],
+        "extensions": [
+          ".feature"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "gherkin",
+        "scopeName": "source.gherkin",
+        "path": "./syntaxes/gherkin.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "cucumberJava.refresh",
+        "title": "Refresh Project Index",
+        "category": "Cucumber Java",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "cucumberJava.reveal",
+        "title": "Open Cucumber Panel",
+        "category": "Cucumber Java"
+      },
+      {
+        "command": "cucumberJava.runTarget",
+        "title": "Run Scenario",
+        "category": "Cucumber Java"
+      },
+      {
+        "command": "cucumberJava.openLocation",
+        "title": "Open Location",
+        "category": "Cucumber Java"
+      },
+      {
+        "command": "cucumberJava.createStepDefinitions",
+        "title": "Create Step Definitions",
+        "category": "Cucumber Java"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "cucumberJava",
+          "title": "Cucumber",
+          "icon": "media/cucumber-activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "cucumberJava": [
+        {
+          "id": "cucumberJava.steps",
+          "name": "Cucumber",
+          "icon": "media/cucumber-activity.svg",
+          "contextualTitle": "Cucumber Java"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "cucumberJava.refresh",
+          "when": "view == cucumberJava.steps",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "cucumberJava.runTarget",
+          "when": "view == cucumberJava.steps && viewItem == cucumberFeature",
+          "group": "inline@1"
+        },
+        {
+          "command": "cucumberJava.runTarget",
+          "when": "view == cucumberJava.steps && viewItem == cucumberScenario",
+          "group": "inline@1"
+        },
+        {
+          "command": "cucumberJava.runTarget",
+          "when": "view == cucumberJava.steps && (viewItem == cucumberFeature || viewItem == cucumberScenario)",
+          "group": "0_run"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "cucumberJava.runTarget",
+          "when": "false"
+        },
+        {
+          "command": "cucumberJava.openLocation",
+          "when": "false"
+        },
+        {
+          "command": "cucumberJava.createStepDefinitions",
+          "when": "false"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Cucumber Java",
+      "properties": {
+        "cucumberJava.maven.executable": {
+          "type": "string",
+          "default": "mvn",
+          "description": "The Maven executable used to run features and scenarios. Use an absolute path if mvn is not on the PATH."
+        },
+        "cucumberJava.gradle.executable": {
+          "type": "string",
+          "default": "gradle",
+          "description": "The Gradle executable used to run features and scenarios. Use an absolute path if gradle is not on the PATH."
+        },
+        "cucumberJava.run.prettyOutput": {
+          "type": "boolean",
+          "default": true,
+          "description": "Pass -Dcucumber.plugin=pretty to Maven or Gradle, so the run terminal lists every scenario and step with Cucumber's colours (green passed, red failed). Turn it off to keep the project's own Cucumber plugins unchanged."
+        },
+        "cucumberJava.reportUndefinedSteps": {
+          "type": "boolean",
+          "default": true,
+          "description": "Warn about steps that no Java or Kotlin step definition matches. Checked after the project has been indexed."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build:engine": "cargo build --manifest-path engine/Cargo.toml --target wasm32-unknown-unknown --release && node scripts/copy-engine.mjs",
+    "build:ext": "node esbuild.mjs",
+    "build": "npm run build:engine && npm run build:ext",
+    "test:engine": "cargo test --manifest-path engine/Cargo.toml",
+    "test:unit": "npm run build && tsc -p tsconfig.test.json && node --test out-test/test/unit/bridge.test.js out-test/test/unit/buildProcess.test.js",
+    "test:integration": "npm run build && tsc -p tsconfig.test.json && node out-test/test/integration/runTest.js",
+    "test": "npm run test:engine && npm run test:unit && npm run test:integration",
+    "typecheck": "tsc --noEmit",
+    "package": "npm run build && vsce package --no-dependencies",
+    "vscode:prepublish": "npm run build"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.7",
+    "@types/node": "^20.14.0",
+    "@types/vscode": "^1.90.0",
+    "@vscode/test-electron": "^2.4.1",
+    "@vscode/vsce": "^3.6.0",
+    "esbuild": "^0.25.0",
+    "mocha": "^10.8.2",
+    "typescript": "^5.6.0"
+  }
+}
