@@ -2,6 +2,7 @@
 // unit tests can run them with plain Node.
 
 import * as cp from 'child_process';
+import * as net from 'net';
 
 /** Cucumber's pretty formatter prints every scenario and step, with its colours, to the console. */
 export const PRETTY_PLUGIN_ARG = '-Dcucumber.plugin=pretty';
@@ -54,4 +55,32 @@ function signalGroup(pid: number, signal: NodeJS.Signals): void {
   } catch {
     // The group has already exited.
   }
+}
+
+/** Whether something accepts connections on a local port. */
+export function isListening(port: number): Promise<boolean> {
+  return new Promise(resolve => {
+    const socket = net.connect(port, '127.0.0.1');
+    socket.once('connect', () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.once('error', () => resolve(false));
+  });
+}
+
+/**
+ * Waits until something listens on a local port: a test JVM waiting for its debugger. Surefire
+ * does not pass the JVM's "Listening for transport" line on, so the port itself is probed (the
+ * JVM keeps waiting after a connection that does not speak the debug protocol). Resolves to false
+ * when `done` says to give up.
+ */
+export async function waitForPort(port: number, done: () => boolean, intervalMs = 300): Promise<boolean> {
+  while (!done()) {
+    if (await isListening(port)) {
+      return true;
+    }
+    await new Promise(resolve => setTimeout(resolve, intervalMs));
+  }
+  return false;
 }

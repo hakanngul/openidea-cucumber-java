@@ -6,8 +6,9 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import type { CucumberJavaApi } from '../../../src/extension';
 
-const EXTENSION_ID = 'hakanngul.cucumber-java';
+const EXTENSION_ID = 'testfly.cucumber-java';
 const FIXTURE = process.env.CUCUMBER_JAVA_FIXTURE ?? '';
 const WORK = process.env.CUCUMBER_JAVA_WORKDIR ?? '';
 const FEATURE = path.join(FIXTURE, 'src', 'test', 'resources', 'features', 'login.feature');
@@ -135,8 +136,12 @@ suite('Cucumber Java extension', function () {
     assert.equal(outline?.children.some(c => c.name === 'Examples'), true, 'Examples nest under their outline');
   });
 
-  test('shows run lenses for the feature, each scenario and the runner class', async () => {
+  test('feature lenses are off by default and can be turned on; runner lenses stay', async () => {
     const doc = await openFeature();
+    const off = await vscode.commands.executeCommand<vscode.CodeLens[]>('vscode.executeCodeLensProvider', doc.uri);
+    assert.equal(off.length, 0, off.map(l => l.command?.title).join(' | '));
+    const config = () => vscode.workspace.getConfiguration('cucumberJava');
+    await config().update('codeLens.enabled', true, vscode.ConfigurationTarget.Workspace);
     const lenses = await vscode.commands.executeCommand<vscode.CodeLens[]>('vscode.executeCodeLensProvider', doc.uri);
     const titles = lenses.map(l => l.command?.title ?? '');
     assert.ok(titles.some(t => t.includes('Run Feature')), titles.join(' | '));
@@ -148,6 +153,20 @@ suite('Cucumber Java extension', function () {
       runner.uri,
     );
     assert.ok(runnerLenses.some(l => (l.command?.title ?? '').includes('Run Cucumber Tests')));
+    await config().update('codeLens.enabled', undefined, vscode.ConfigurationTarget.Workspace);
+  });
+
+  test('a .feature file with the cucumber language id gets the same features, once', async () => {
+    const doc = await openFeature();
+    const at = new vscode.Position(3, 10);
+    const definitions = () => vscode.commands.executeCommand<vscode.Location[]>('vscode.executeDefinitionProvider', doc.uri, at);
+    const asGherkin = (await definitions()).length;
+    assert.equal(asGherkin, 1);
+    // test/fixtures/cucumber-language registers the id, as another installed extension would.
+    const other = await vscode.languages.setTextDocumentLanguage(doc, 'cucumber');
+    assert.equal((await definitions()).length, asGherkin);
+    assert.ok(vscode.languages.getDiagnostics(other.uri).some(d => diagnosticCode(d) === 'undefined-step'));
+    await vscode.languages.setTextDocumentLanguage(other, 'gherkin');
   });
 
   test('hover describes the matching step definition', async () => {
@@ -263,8 +282,9 @@ suite('Cucumber Java extension', function () {
     process.env.CUCUMBER_FAKE_PIDS = pids;
     await vscode.workspace.getConfiguration('cucumberJava').update('maven.executable', fakeMvn, vscode.ConfigurationTarget.Workspace);
 
+    const before = new Set(vscode.window.terminals);
     void vscode.commands.executeCommand('cucumberJava.runTarget', { kind: 'feature', path: FEATURE });
-    const terminal = await waitFor('the run terminal', () => newestRunTerminal('Cucumber Java: login.feature'));
+    const terminal = await waitFor('the run terminal', () => vscode.window.terminals.find(t => !before.has(t)));
     const started = await waitFor('the build processes', () => {
       if (!fs.existsSync(pids)) {
         return undefined;
@@ -312,6 +332,111 @@ suite('Cucumber Java extension', function () {
     } finally {
       fs.rmSync(path.join(FIXTURE, 'build.gradle'), { force: true });
       fs.renameSync(pomAside, pom);
+    }
+  });
+
+  const api = () => vscode.extensions.getExtension(EXTENSION_ID)!.exports as CucumberJavaApi;
+
+  test('every feature and scenario is a test item on its own line, so it gets a gutter icon', () => {
+    const file = api().controller.items.get(vscode.Uri.file(FEATURE).toString());
+    assert.equal(file?.label, 'Login');
+    assert.equal(file?.range?.start.line, 0);
+    const children: [string, number | undefined][] = [];
+    file?.children.forEach(c => children.push([c.label, c.range?.start.line]));
+    assert.deepEqual(children.sort((a, b) => a[1]! - b[1]!), [
+      ['Scenario: Valid user reaches the home page', 5],
+      ['Scenario Outline: Login with different users', 9],
+    ]);
+  });
+
+  test('each scenario gets its own result from the Cucumber JSON report', async () => {
+    const binDir = path.join(WORK, 'report-bin');
+    fs.mkdirSync(binDir, { recursive: true });
+    const fakeMvn = path.join(binDir, 'mvn');
+    const report = JSON.stringify([
+      {
+        uri: 'classpath:features/login.feature',
+        elements: [
+          { type: 'scenario', line: 6, steps: [{ line: 7, result: { status: 'passed' } }] },
+          { type: 'scenario', line: 16, steps: [{ line: 11, result: { status: 'failed', error_message: 'no banner' } }] },
+        ],
+      },
+    ]);
+    fs.writeFileSync(path.join(binDir, 'report.json'), report);
+    fs.writeFileSync(
+      fakeMvn,
+      `#!/bin/sh\nfor a in "$@"; do case "$a" in *,json:*) cp "${path.join(binDir, 'report.json')}" "\${a#*,json:}";; esac; done\nexit 1\n`,
+    );
+    fs.chmodSync(fakeMvn, 0o755);
+    await vscode.workspace.getConfiguration('cucumberJava').update('maven.executable', fakeMvn, vscode.ConfigurationTarget.Workspace);
+
+    const controller = api().controller;
+    const original = controller.createTestRun;
+    const results: string[] = [];
+    controller.createTestRun = (...args) => {
+      const run = original.apply(controller, args);
+      return new Proxy(run, {
+        get(target, key) {
+          const value = Reflect.get(target, key) as unknown;
+          if (key === 'passed' || key === 'failed' || key === 'skipped' || key === 'errored') {
+            return (item: vscode.TestItem, ...rest: unknown[]) => {
+              results.push(`${key} ${item.label}`);
+              (value as (...a: unknown[]) => void).call(target, item, ...rest);
+            };
+          }
+          return value;
+        },
+      });
+    };
+    try {
+      await vscode.commands.executeCommand('cucumberJava.runTarget', { kind: 'feature', path: FEATURE });
+    } finally {
+      controller.createTestRun = original;
+    }
+    assert.deepEqual(results.sort(), [
+      'failed Scenario Outline: Login with different users',
+      'passed Scenario: Valid user reaches the home page',
+    ]);
+  });
+
+  test('breakpoints in the feature become breakpoints in the step definition', async () => {
+    const debug = api().createDebug(vscode.workspace.workspaceFolders![0]);
+    const at = (line: number) =>
+      new vscode.SourceBreakpoint(new vscode.Location(vscode.Uri.file(FEATURE), new vscode.Position(line, 0)));
+    // Two steps: the When and the Then of the first scenario.
+    const mine = [at(6), at(7)];
+    const inJava = () =>
+      vscode.debug.breakpoints
+        .filter((b): b is vscode.SourceBreakpoint => b instanceof vscode.SourceBreakpoint && b.location.uri.fsPath.endsWith('.java'))
+        .map(b => b.location.range.start.line);
+    vscode.debug.addBreakpoints(mine);
+    try {
+      await debug.syncBreakpoints();
+      const lines = fs.readFileSync(STEPS, 'utf8').split('\n');
+      const bodyOf = (method: string) => lines.findIndex(l => l.includes(`void ${method}(`)) + 1;
+      assert.deepEqual(inJava().sort((a, b) => a - b), [bodyOf('theUserLogsIn'), bodyOf('theHomePageIsShown')]);
+    } finally {
+      debug.dispose();
+      vscode.debug.removeBreakpoints(mine);
+    }
+    assert.deepEqual(inJava(), [], 'the temporary breakpoints are removed');
+  });
+
+  test('feature breakpoints stay on step lines only; other files are never touched', async () => {
+    const at = (file: string, line: number) =>
+      new vscode.SourceBreakpoint(new vscode.Location(vscode.Uri.file(file), new vscode.Position(line, 0)));
+    const background = at(FEATURE, 3);
+    const step = at(FEATURE, 6);
+    const java = at(STEPS, 0);
+    // The Feature line, a blank line, a Scenario line and the Examples keyword.
+    const stray = [at(FEATURE, 0), at(FEATURE, 1), at(FEATURE, 5), at(FEATURE, 13)];
+    const ids = () => new Set(vscode.debug.breakpoints.map(b => b.id));
+    vscode.debug.addBreakpoints([background, step, java, ...stray]);
+    try {
+      await waitFor('the stray breakpoints to go', () => (stray.some(b => ids().has(b.id)) ? undefined : true));
+      assert.ok([background, step, java].every(b => ids().has(b.id)));
+    } finally {
+      vscode.debug.removeBreakpoints([background, step, java]);
     }
   });
 

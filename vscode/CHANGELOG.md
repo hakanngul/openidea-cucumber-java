@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0
+
+- The publisher is now `testfly`, so the extension id is `testfly.cucumber-java`. Uninstall the older `hakanngul.cucumber-java` to avoid two copies; `cucumberJava.*` settings carry over.
+- Run icons in the editor gutter on Feature, Scenario and Scenario Outline lines (VS Code Testing API), with Run and Debug on right-click, per-scenario pass and fail, and the Test Explorer.
+- Debug: starts the Maven or Gradle test JVM waiting for a debugger and attaches Debugger for Java.
+- Breakpoints on step lines of `.feature` files stop in the matching step definition when that step runs. Breakpoints on other lines of a feature file are removed.
+- All features also work for `.feature` files with the `cucumber` language id.
+- Feature-file code lenses are off by default (`cucumberJava.codeLens.enabled`).
+
 ## 0.1.1
 
 - First VS Code release of Cucumber Java, a port of the OpenIDEA plugin of the same name. The parsing, matching, Java scanning and formatting code is the plugin's own Rust code, compiled to WebAssembly and shared with the plugin's sources.

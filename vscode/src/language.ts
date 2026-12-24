@@ -5,7 +5,9 @@ import * as vscode from 'vscode';
 import { CucumberEngine, EngineSymbol, Range as EngRange } from './engine';
 import { rootOf } from './workspaceIndex';
 
-export const GHERKIN: vscode.DocumentFilter = { language: 'gherkin' };
+/** Feature files: our `gherkin` language, or `cucumber` (a common `files.associations` value). */
+export const FEATURE_LANGUAGES = ['gherkin', 'cucumber'];
+export const FEATURES: vscode.DocumentFilter[] = FEATURE_LANGUAGES.map(language => ({ language }));
 export const JAVA_LIKE: vscode.DocumentFilter[] = [{ language: 'java' }, { language: 'kotlin' }];
 
 export function toRange(r: EngRange): vscode.Range {
@@ -146,6 +148,11 @@ export class RunLensProvider implements vscode.CodeLensProvider {
   }
 
   provideCodeLenses(doc: vscode.TextDocument): vscode.CodeLens[] {
+    // Feature files have run icons in the gutter; their lenses are opt-in.
+    const feature = FEATURE_LANGUAGES.includes(doc.languageId) || doc.uri.fsPath.endsWith('.feature');
+    if (feature && !vscode.workspace.getConfiguration('cucumberJava', doc.uri).get<boolean>('codeLens.enabled', false)) {
+      return [];
+    }
     return this.engine.lenses(doc.uri.fsPath, doc.languageId, doc.getText()).map(
       lens =>
         new vscode.CodeLens(toRange(lens.range), {

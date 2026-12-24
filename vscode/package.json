@@ -2,8 +2,8 @@
   "name": "cucumber-java",
   "displayName": "Cucumber Java",
   "description": "Cucumber/Gherkin support for Java test automation: step completion with snippets, hover documentation, Scenario Outline and data-table checks, Java step-definition generation, formatting, a Cucumber view, and running features and scenarios through Maven or Gradle.",
-  "version": "0.1.1",
-  "publisher": "hakanngul",
+  "version": "0.2.0",
+  "publisher": "testfly",
   "license": "MIT",
   "author": {
     "name": "Hakan Gül"
@@ -51,6 +51,7 @@
   "main": "./dist/extension.js",
   "activationEvents": [
     "onLanguage:gherkin",
+    "onLanguage:cucumber",
     "workspaceContains:**/*.feature",
     "onView:cucumberJava.steps",
     "onCommand:cucumberJava.refresh",
@@ -180,22 +181,35 @@
         "cucumberJava.run.prettyOutput": {
           "type": "boolean",
           "default": true,
-          "description": "Pass -Dcucumber.plugin=pretty to Maven or Gradle, so the run terminal lists every scenario and step with Cucumber's colours (green passed, red failed). Turn it off to keep the project's own Cucumber plugins unchanged."
+          "description": "Pass -Dcucumber.plugin=pretty,json:<temporary file> to Maven or Gradle, so the run terminal lists every scenario and step with Cucumber's colours and each scenario gets its own pass or fail icon. Turn it off to keep the project's own Cucumber plugins unchanged; results are then only for the whole run."
         },
         "cucumberJava.reportUndefinedSteps": {
           "type": "boolean",
           "default": true,
           "description": "Warn about steps that no Java or Kotlin step definition matches. Checked after the project has been indexed."
+        },
+        "cucumberJava.codeLens.enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Also show ▶ Run code lenses above Feature and Scenario lines. The run icons in the gutter are always there."
         }
       }
-    }
+    },
+    "breakpoints": [
+      {
+        "language": "gherkin"
+      },
+      {
+        "language": "cucumber"
+      }
+    ]
   },
   "scripts": {
     "build:engine": "cargo build --manifest-path engine/Cargo.toml --target wasm32-unknown-unknown --release && node scripts/copy-engine.mjs",
     "build:ext": "node esbuild.mjs",
     "build": "npm run build:engine && npm run build:ext",
     "test:engine": "cargo test --manifest-path engine/Cargo.toml",
-    "test:unit": "npm run build && tsc -p tsconfig.test.json && node --test out-test/test/unit/bridge.test.js out-test/test/unit/buildProcess.test.js",
+    "test:unit": "npm run build && tsc -p tsconfig.test.json && node --test out-test/test/unit/bridge.test.js out-test/test/unit/buildProcess.test.js out-test/test/unit/report.test.js",
     "test:integration": "npm run build && tsc -p tsconfig.test.json && node out-test/test/integration/runTest.js",
     "test": "npm run test:engine && npm run test:unit && npm run test:integration",
     "typecheck": "tsc --noEmit",

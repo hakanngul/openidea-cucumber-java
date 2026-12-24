@@ -232,6 +232,12 @@ export class CucumberEngine {
     return this.request<{ steps: UndefinedStep[] }>('undefined', { path, text, startLine, endLine, root }).steps;
   }
 
+  /** The 0-based lines that hold a step (Background included; doc strings and tables are not). */
+  stepLines(path: string, text: string): number[] {
+    // Against a folder with no definitions, every step counts as undefined.
+    return this.undefinedSteps(path, text, 0, 0xffffffff, '/no-such-folder').map(step => step.line);
+  }
+
   stepTarget(path: string, root: string): string | null {
     return this.request<{ target: string | null }>('target', { path, root }).target;
   }

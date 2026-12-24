@@ -3,7 +3,7 @@
 
 import * as vscode from 'vscode';
 import { CucumberEngine } from './engine';
-import { toRange } from './language';
+import { FEATURE_LANGUAGES, toRange } from './language';
 import { rootOf } from './workspaceIndex';
 
 export const DIAGNOSTIC_SOURCE = 'Cucumber Java';
@@ -47,7 +47,7 @@ export class DiagnosticsController implements vscode.Disposable {
   }
 
   refresh(doc: vscode.TextDocument): void {
-    if (doc.languageId !== 'gherkin' || doc.uri.scheme !== 'file') {
+    if (!FEATURE_LANGUAGES.includes(doc.languageId) || doc.uri.scheme !== 'file') {
       return;
     }
     const reportUndefined = this.isIndexReady() && vscode.workspace.getConfiguration('cucumberJava').get<boolean>('reportUndefinedSteps', true);

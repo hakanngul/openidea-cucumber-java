@@ -3,10 +3,11 @@
 
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { CucumberDebug, keepBreakpointsOnSteps } from './debug';
 import { CucumberEngine, RunTarget } from './engine';
 import { DiagnosticsController } from './diagnostics';
 import {
-  GHERKIN,
+  FEATURES,
   GherkinFormatter,
   GherkinSymbolProvider,
   JAVA_LIKE,
@@ -18,6 +19,7 @@ import {
 } from './language';
 import { CucumberPanel, PanelNode, VIEW_ID } from './panel';
 import { CucumberRunner } from './runner';
+import { CucumberTests } from './testing';
 import { CREATE_STEPS_COMMAND, CreateStepsCodeActions, createStepDefinitions } from './steps';
 import { WorkspaceIndex } from './workspaceIndex';
 
@@ -44,7 +46,13 @@ async function openAtLine(filePath: string, line: number): Promise<void> {
   editor.revealRange(new vscode.Range(pos, pos), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
 }
 
-export function activate(context: vscode.ExtensionContext): void {
+/** What `activate` returns, for the extension's own tests. */
+export interface CucumberJavaApi {
+  controller: vscode.TestController;
+  createDebug(folder: vscode.WorkspaceFolder): CucumberDebug;
+}
+
+export function activate(context: vscode.ExtensionContext): CucumberJavaApi {
   const output = vscode.window.createOutputChannel('Cucumber Java');
   const engine = CucumberEngine.load(path.join(context.extensionPath, 'dist', 'engine.wasm'));
   const index = new WorkspaceIndex(engine);
@@ -53,6 +61,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const panel = new CucumberPanel(engine);
   const diagnostics = new DiagnosticsController(engine, isReady);
   const runner = new CucumberRunner(engine, output);
+  const tests = new CucumberTests(engine, runner, output, () => vscode.commands.executeCommand(COMMANDS.refresh));
 
   context.subscriptions.push(
     output,
@@ -61,25 +70,33 @@ export function activate(context: vscode.ExtensionContext): void {
     panel,
     diagnostics,
     runner,
-    vscode.languages.registerCompletionItemProvider(GHERKIN, new StepCompletionProvider(engine), '@'),
-    vscode.languages.registerHoverProvider(GHERKIN, new StepHoverProvider(engine)),
-    vscode.languages.registerDefinitionProvider(GHERKIN, new StepDefinitionProvider(engine)),
-    vscode.languages.registerDocumentFormattingEditProvider(GHERKIN, new GherkinFormatter(engine)),
-    vscode.languages.registerDocumentHighlightProvider(GHERKIN, new PlaceholderHighlightProvider(engine)),
-    vscode.languages.registerDocumentSymbolProvider(GHERKIN, new GherkinSymbolProvider(engine)),
-    vscode.languages.registerCodeLensProvider([GHERKIN, ...JAVA_LIKE], lenses),
-    vscode.languages.registerCodeActionsProvider(GHERKIN, new CreateStepsCodeActions(engine, isReady), {
+    tests,
+    keepBreakpointsOnSteps(engine),
+    vscode.languages.registerCompletionItemProvider(FEATURES, new StepCompletionProvider(engine), '@'),
+    vscode.languages.registerHoverProvider(FEATURES, new StepHoverProvider(engine)),
+    vscode.languages.registerDefinitionProvider(FEATURES, new StepDefinitionProvider(engine)),
+    vscode.languages.registerDocumentFormattingEditProvider(FEATURES, new GherkinFormatter(engine)),
+    vscode.languages.registerDocumentHighlightProvider(FEATURES, new PlaceholderHighlightProvider(engine)),
+    vscode.languages.registerDocumentSymbolProvider(FEATURES, new GherkinSymbolProvider(engine)),
+    vscode.languages.registerCodeLensProvider([...FEATURES, ...JAVA_LIKE], lenses),
+    vscode.languages.registerCodeActionsProvider(FEATURES, new CreateStepsCodeActions(engine, isReady), {
       providedCodeActionKinds: CreateStepsCodeActions.providedCodeActionKinds,
     }),
     vscode.window.onDidChangeActiveTextEditor(() => panel.refresh()),
     index.onDidChange(() => {
       panel.refresh();
       lenses.refresh();
+      tests.refresh();
       diagnostics.refreshOpenFeatures();
     }),
     vscode.commands.registerCommand(COMMANDS.refresh, () => refreshIndex(index, panel)),
     vscode.commands.registerCommand(COMMANDS.reveal, () => vscode.commands.executeCommand(`${VIEW_ID}.focus`)),
-    vscode.commands.registerCommand(COMMANDS.runTarget, (arg?: RunTarget | PanelNode) => runner.run(arg)),
+    vscode.commands.registerCommand(COMMANDS.runTarget, (arg?: RunTarget | PanelNode) => tests.runCommand(arg)),
+    vscode.workspace.onDidChangeConfiguration(e => {
+      if (e.affectsConfiguration('cucumberJava.codeLens.enabled')) {
+        lenses.refresh();
+      }
+    }),
     vscode.commands.registerCommand(COMMANDS.openLocation, (arg: Location | undefined) => {
       if (arg?.path) {
         return openAtLine(arg.path, arg.line ?? 0);
@@ -95,6 +112,10 @@ export function activate(context: vscode.ExtensionContext): void {
 
   // The first scan runs in the background; the view and diagnostics fill in when it finishes.
   void refreshIndex(index, panel, false);
+  return {
+    controller: tests.controller,
+    createDebug: folder => new CucumberDebug(engine, folder, message => output.appendLine(`Cucumber Java: ${message}`)),
+  };
 }
 
 /** Rebuilds the whole index. `announce` shows the result, as the Refresh command does. */

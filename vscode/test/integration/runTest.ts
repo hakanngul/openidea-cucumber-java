@@ -22,7 +22,7 @@ async function main(): Promise<void> {
       // 1.90.x is the oldest VS Code the extension supports (engines.vscode); it is also the newest
       // build whose macOS app bundle matches the executable name that @vscode/test-electron expects.
       version: process.env.VSCODE_TEST_VERSION ?? '1.90.2',
-      extensionDevelopmentPath,
+      extensionDevelopmentPath: [extensionDevelopmentPath, path.join(extensionDevelopmentPath, 'test', 'fixtures', 'cucumber-language')],
       extensionTestsPath,
       // A short user-data folder keeps the IPC socket path under the macOS length limit.
       launchArgs: [

@@ -8,6 +8,7 @@ This is the VS Code version of the [OpenIDEA Cucumber Java plugin](https://githu
 
 ### Editing `.feature` files
 
+- **Language ids:** everything here also works when `.feature` files use the `cucumber` language id (for example through `files.associations`); highlighting then comes from whichever extension provides that language.
 - **Language and highlighting:** Gherkin files (`.feature`) with English and Turkish keywords, tags, doc strings, tables and `<placeholders>`.
 - **Step completion** for `Given`, `When`, `Then`, `And`, `But` and `*`, using the Cucumber Expressions and regular expressions declared in your Java or Kotlin step classes. Parameters such as `{string}`, `{int}` and `{float}` become tab stops. Tags already used in the project are offered after `@`.
 - **Hover** on a step: the matching annotation, the pattern, the definition's file and line, the method name and the captured arguments. Ambiguous steps are called out.
@@ -32,13 +33,14 @@ This is the VS Code version of the [OpenIDEA Cucumber Java plugin](https://githu
 
 ### Running tests
 
-- **Feature:** a **▶ Run Feature** code lens above the `Feature:` line.
-- **Scenario:** a **▶ Run Scenario** code lens above each scenario.
+- **Feature and scenario:** a green run icon in the editor gutter on every `Feature:`, `Scenario:` and `Scenario Outline:` line. Click it to run; right-click it for **Run Test** and **Debug Test**. After a run it shows passed or failed, with the failing step's error in the editor and in the Test Explorer. This is VS Code's Testing API, so **Test: Run Test at Cursor** and **Debug Test at Cursor** work too.
+- **Code lenses** above those lines are off by default; `cucumberJava.codeLens.enabled` turns them on.
 - **Runner class:** a **▶ Run Cucumber Tests** code lens on Cucumber runner classes (JUnit 4 `@RunWith(Cucumber.class)`, JUnit Platform `@Suite` with `@IncludeEngines("cucumber")`, and TestNG `AbstractTestNGCucumberTests` or `@CucumberOptions`).
-- Maven: `mvn test -Dcucumber.features=<relative-path>[:<line>] [-Dtest=<Runner>] -Dcucumber.plugin=pretty`
-- Gradle: `gradle test [--tests <Runner>] -Dcucumber.features=<relative-path>[:<line>] -Dcucumber.plugin=pretty`
+- Maven: `mvn test -Dcucumber.features=<relative-path>[:<line>] [-Dtest=<Runner>] -Dcucumber.plugin=pretty,json:<temporary file>`
+- Gradle: `gradle test [--tests <Runner>] -Dcucumber.features=<relative-path>[:<line>] -Dcucumber.plugin=pretty,json:<temporary file>`
+- Several selected tests in one folder run in one build, with a comma-separated feature list.
 - Each run opens in its own **Cucumber Java: <name>** terminal. Every scenario and step is listed as Cucumber prints it: passed steps in green, failed steps in red, and skipped steps in cyan. When the build ends, the terminal shows the result in colour and a notification does the same. The terminal stays open so you can read it; close it to stop a run that is still going (Ctrl+C in the terminal does the same, and so does cancelling the progress notification). Stopping ends the build and the test JVM it started.
-- `-Dcucumber.plugin=pretty` is added by default so that per-step output is printed. Turn off `cucumberJava.run.prettyOutput` to keep the project's own plugins as they are.
+- The `pretty` plugin prints each step; the `json` report, deleted after the run, gives each scenario its own result. Turn off `cucumberJava.run.prettyOutput` to keep the project's own plugins as they are; results then come from the build's exit code only, the same for every test in the run.
 
 Runs need a `pom.xml` or `build.gradle` / `build.gradle.kts` in the workspace folder, and `mvn` or `gradle` on the `PATH` (or set in the settings below). Runs are not started in untrusted workspaces.
 
@@ -54,6 +56,24 @@ test {
 ```
 
 Gradle is not verified by the extension's tests (no Gradle build was run to check its colours), so check the colours in your own project.
+
+### Debugging and breakpoints
+
+Debugging needs the **Debugger for Java** extension (`vscjava.vscode-java-debug`) with **Language Support for Java** (`redhat.java`). Without it, Debug says so and does not start a build.
+
+1. Click in the gutter of a `.feature` file to set a breakpoint on a step line. Breakpoints are for step lines only: one set anywhere else (a `Feature:` or `Scenario:` line, a tag, a blank line) is removed at once, so that it does not cover the run icon. Clicking the run icon always runs.
+2. Right-click the run icon and choose **Debug Test**.
+
+Maven is started with `-Dmaven.surefire.debug` so that the test JVM waits on a free port; Gradle with `--rerun --debug-jvm` (port 5005, Gradle 7.6 or later). The Java debugger then attaches.
+
+How feature breakpoints work: for each one, the extension sets a temporary breakpoint on the first line of every matching step definition method, and removes it when the run ends. A definition shared by many steps is hit by all of them; the extension reads the running step's line from Cucumber's stack and continues at once unless that line has a breakpoint. Limits:
+
+- Execution pauses **in the Java step definition**, not in the `.feature` file. VS Code may show the feature breakpoint itself as "unverified" during the session.
+- Skipped hits flash briefly in the debug toolbar. If the running step cannot be read (an unexpected Cucumber version), the debugger stays stopped.
+- A step with no definition, or a definition that the source scan cannot see (Java 8 lambda definitions), cannot be stopped at; the Cucumber Java output channel says so.
+- Kotlin step definitions are not verified; the Java debugger may not bind breakpoints in `.kt` files.
+- With Surefire `forkCount=0` there is no test JVM to wait for. With more than one fork only the first gets the debugger.
+- Stopping the debugger detaches it and lets the build finish; cancel the test run or close the run terminal to stop the build.
 
 ### Cucumber view
 
@@ -74,7 +94,8 @@ The extension indexes `.feature`, `.java` and `.kt` files in each workspace fold
 | --- | --- | --- |
 | `cucumberJava.maven.executable` | `mvn` | The Maven executable used for runs. |
 | `cucumberJava.gradle.executable` | `gradle` | The Gradle executable used for runs. |
-| `cucumberJava.run.prettyOutput` | `true` | Pass `-Dcucumber.plugin=pretty` so the run terminal lists every scenario and step, with Cucumber's colours. |
+| `cucumberJava.run.prettyOutput` | `true` | Pass `-Dcucumber.plugin=pretty,json:…` for step-by-step output in Cucumber's colours and per-scenario results. |
+| `cucumberJava.codeLens.enabled` | `false` | Also show ▶ Run code lenses in feature files. |
 | `cucumberJava.reportUndefinedSteps` | `true` | Report steps that no step definition matches. |
 
 ## Requirements
@@ -94,7 +115,8 @@ The extension makes no network requests and needs no account or token.
 
 ## Limitations
 
-- Run lenses are code lenses (the line above the code). VS Code cannot show clickable buttons in the gutter, so the plugin's gutter buttons appear as lenses here.
+- The gutter icons are VS Code's test icons; their menu and look are VS Code's. `testing.gutterEnabled` must be on (the default). Java runner classes keep a code lens.
+- Other extensions can add their own lenses or breakpoint behaviour to `.feature` files; a **▶ Run** lens without a name is not from this extension.
 - Gherkin support covers English and Turkish keywords.
 - Regex step patterns are matched with Rust's `regex` engine, so lookaround and backreferences do not match. Cucumber Expressions are fully supported.
 - Java and Kotlin analysis is a lightweight scan with a cache. It does not depend on the Java language server.

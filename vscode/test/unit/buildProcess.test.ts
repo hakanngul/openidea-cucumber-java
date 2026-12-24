@@ -6,7 +6,8 @@ import * as assert from 'node:assert/strict';
 import * as os from 'node:os';
 import { test } from 'node:test';
 import * as cp from 'node:child_process';
-import { PRETTY_PLUGIN_ARG, spawnInOwnGroup, stopProcessTree, toTerminalNewlines } from '../../src/buildProcess';
+import * as net from 'node:net';
+import { PRETTY_PLUGIN_ARG, spawnInOwnGroup, stopProcessTree, toTerminalNewlines, waitForPort } from '../../src/buildProcess';
 
 test('a bare line feed becomes CR LF, and existing CR LF pairs are kept', () => {
   assert.equal(toTerminalNewlines('a\nb\n'), 'a\r\nb\r\n');
@@ -61,4 +62,18 @@ test('stopping a build that already finished does nothing', async () => {
   const child = cp.spawn('sh', ['-c', 'exit 0'], { stdio: 'ignore' });
   await new Promise<void>(resolve => child.once('close', () => resolve()));
   assert.doesNotThrow(() => stopProcessTree(child));
+});
+
+test('waiting for the debug port ends when something listens, or when told to give up', async () => {
+  const server = net.createServer(socket => socket.destroy());
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as net.AddressInfo;
+  await new Promise<void>(resolve => server.close(() => resolve()));
+
+  let tries = 0;
+  assert.equal(await waitForPort(port, () => ++tries > 3, 10), false, 'nothing listens');
+  const found = waitForPort(port, () => false, 10);
+  await new Promise<void>(resolve => server.listen(port, '127.0.0.1', resolve));
+  assert.equal(await found, true);
+  server.close();
 });
